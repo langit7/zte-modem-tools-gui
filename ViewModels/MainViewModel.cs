@@ -7,7 +7,28 @@ namespace ZteModemGui.ViewModels;
 
 public partial class MainViewModel(IFactoryModeClient client) : ObservableObject
 {
-    public string[] Services { get; } = ["telnet", "serial"];
+    public string[] DeviceProfiles { get; } = ["Standard", FactoryOptions.F1611A];
+    public string[] Services => IsF1611A ? ["ssh"] : ["telnet", "serial"];
+    public bool IsF1611A => DeviceProfile == FactoryOptions.F1611A;
+    public bool CanPersist => !IsF1611A;
+    public string PortLabel => IsF1611A ? "SSH port" : "Telnet port";
+    public string ProfileHint => IsF1611A
+        ? "F1611A uses temporary SSH. Port 22 is a starting point; use the modem's configured SSH port. Factory account determines privilege."
+        : "Standard factory Telnet and serial control.";
+    [ObservableProperty] private string deviceProfile = "Standard";
+    partial void OnDeviceProfileChanged(string value)
+    {
+        TelnetPort = IsF1611A ? "22" : "23";
+        Persistence = "Temporary";
+        SetRegion198 = false;
+        ResultUser = ResultPassword = "";
+        OnPropertyChanged(nameof(IsF1611A));
+        OnPropertyChanged(nameof(CanPersist));
+        OnPropertyChanged(nameof(Services));
+        Service = IsF1611A ? "ssh" : "telnet";
+        OnPropertyChanged(nameof(PortLabel));
+        OnPropertyChanged(nameof(ProfileHint));
+    }
     public string[] Actions { get; } = ["open", "close"];
     public string[] Profiles { get; } = ["rerand34", "rerand22"];
     public string[] PersistenceModes { get; } = ["Temporary", "Permanent · restart service", "Permanent · reboot"];
@@ -53,18 +74,19 @@ public partial class MainViewModel(IFactoryModeClient client) : ObservableObject
         try
         {
             if (!int.TryParse(HttpPort, out int hp) || !int.TryParse(TelnetPort, out int tp))
-                throw new ArgumentException("Enter numeric HTTP and Telnet ports.");
+                throw new ArgumentException("Enter numeric HTTP and service ports.");
             if (!UseKnownCredentials && (string.IsNullOrWhiteSpace(FactoryUser) || FactoryPassword.Length == 0))
                 throw new ArgumentException("Enter a factory username and password, or check Use known usernames/passwords.");
             var options = new FactoryOptions(Host.Trim(), hp, tp,
                 UseKnownCredentials ? [.. KnownUsers] : [FactoryUser.Trim()],
                 UseKnownCredentials ? [.. KnownPasswords] : [FactoryPassword], Mac.Trim(),
-                InterfaceName.Trim(), Service, Action, Persistence, TelnetUser, TelnetPassword, Profile, NewAuth, SetRegion198, Verbose);
+                InterfaceName.Trim(), Service, Action, Persistence, TelnetUser, TelnetPassword, Profile, NewAuth, SetRegion198, Verbose, DeviceProfile);
             options.Validate();
             var result = await client.RunAsync(options, progress, token);
             Status = result.Message;
             ResultUser = result.Username;
             ResultPassword = result.Password;
+            Error = result.Diagnostic;
         }
         catch (OperationCanceledException)
         { Status = token.IsCancellationRequested ? "Cancelled. Device changes already applied remain in effect." : "Device request timed out."; }

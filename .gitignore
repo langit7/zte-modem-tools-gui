@@ -1,4 +1,6 @@
 bin/
 obj/
 publish/
-Tests/
+Tests/bin/
+Tests/obj/
+Tests/__pycache__/

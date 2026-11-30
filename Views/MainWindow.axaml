@@ -11,19 +11,24 @@
   <Grid Margin="24" RowDefinitions="Auto,*,Auto,190,Auto" RowSpacing="12">
     <StackPanel Spacing="3">
       <TextBlock Text="ZTE Factory Mode" FontSize="26" FontWeight="SemiBold" />
-      <TextBlock Text="GPON ONT · Telnet and serial control" Classes="label" />
+      <TextBlock Text="GPON ONT · Telnet, F1611A SSH and serial control" Classes="label" />
     </StackPanel>
     <ScrollViewer Grid.Row="1">
       <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Device profile" Classes="label" />
+          <ComboBox Name="DeviceProfileSelector" ItemsSource="{Binding DeviceProfiles}" SelectedItem="{Binding DeviceProfile}" />
+          <TextBlock Text="{Binding ProfileHint}" TextWrapping="Wrap" Classes="label" FontSize="12" />
+        </StackPanel>
         <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="12">
           <StackPanel Spacing="4"><TextBlock Text="Modem IPv4" Classes="label" /><TextBox Text="{Binding Host}" /></StackPanel>
           <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="HTTP port" Classes="label" /><TextBox Text="{Binding HttpPort}" /></StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Telnet port" Classes="label" /><TextBox Text="{Binding TelnetPort}" /></StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="{Binding PortLabel}" Classes="label" /><TextBox Text="{Binding TelnetPort}" /></StackPanel>
         </Grid>
         <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="12">
           <StackPanel Spacing="4"><TextBlock Text="Service" Classes="label" /><ComboBox ItemsSource="{Binding Services}" SelectedItem="{Binding Service}" /></StackPanel>
           <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Action" Classes="label" /><ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Action}" /></StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Telnet persistence" Classes="label" /><ComboBox ItemsSource="{Binding PersistenceModes}" SelectedItem="{Binding Persistence}" /></StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4" IsEnabled="{Binding CanPersist}"><TextBlock Text="Persistence" Classes="label" /><ComboBox ItemsSource="{Binding PersistenceModes}" SelectedItem="{Binding Persistence}" /></StackPanel>
         </Grid>
         <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding !UseKnownCredentials}">
           <StackPanel Spacing="4"><TextBlock Text="Factory username" Classes="label" /><TextBox Name="FactoryUsernameInput" Text="{Binding FactoryUser}" PlaceholderText="Enter factory username" /></StackPanel>
@@ -39,12 +44,12 @@
             <TextBlock Text="Leave MAC and interface blank for automatic route detection. Use the MAC seen by the modem." TextWrapping="Wrap" Classes="label" FontSize="12" />
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
               <StackPanel Spacing="4"><TextBlock Text="Proof profile" Classes="label" /><ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Permanent username" Classes="label" /><TextBox Text="{Binding TelnetUser}" /></StackPanel>
-              <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Permanent password" Classes="label" /><TextBox Name="PermanentPasswordInput" Text="{Binding TelnetPassword}" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4" IsEnabled="{Binding CanPersist}"><TextBlock Text="Permanent username" Classes="label" /><TextBox Text="{Binding TelnetUser}" /></StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4" IsEnabled="{Binding CanPersist}"><TextBlock Text="Permanent password" Classes="label" /><TextBox Name="PermanentPasswordInput" Text="{Binding TelnetPassword}" /></StackPanel>
             </Grid>
             <WrapPanel>
               <CheckBox Content="Version61 / time auth" IsChecked="{Binding NewAuth}" Margin="0,0,16,0" />
-              <CheckBox Content="Set region 198" IsChecked="{Binding SetRegion198}" Margin="0,0,16,0" />
+              <CheckBox Content="Set region 198" IsChecked="{Binding SetRegion198}" IsEnabled="{Binding CanPersist}" Margin="0,0,16,0" />
               <CheckBox Content="HTTP diagnostics" IsChecked="{Binding Verbose}" />
             </WrapPanel>
           </StackPanel>
@@ -62,7 +67,7 @@
     <StackPanel Grid.Row="4" Spacing="4">
       <TextBlock Text="{Binding Error}" Foreground="#FF9A9A" TextWrapping="Wrap" />
       <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8">
-        <TextBlock Text="Telnet user" VerticalAlignment="Center" Classes="label" />
+        <TextBlock Text="Service user" VerticalAlignment="Center" Classes="label" />
         <TextBox Grid.Column="1" Text="{Binding ResultUser}" IsReadOnly="True" />
         <TextBlock Grid.Column="2" Text="Password" VerticalAlignment="Center" Classes="label" />
         <TextBox Name="ResultPasswordOutput" Grid.Column="3" Text="{Binding ResultPassword}" IsReadOnly="True" />

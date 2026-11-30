@@ -6,8 +6,11 @@ public sealed record FactoryOptions(
     string Host, int HttpPort, int TelnetPort, string[] Users, string[] Passwords,
     string Mac, string Interface, string Service, string Action, string Persistence,
     string TelnetUser, string TelnetPassword, string Profile, bool NewAuth,
-    bool SetRegion198, bool Verbose)
+    bool SetRegion198, bool Verbose, string DeviceProfile = "Standard")
 {
+    public const string F1611A = "F1611A · SSH";
+    public bool IsF1611A => DeviceProfile == F1611A;
+
     public void Validate()
     {
         if (!IPAddress.TryParse(Host, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
@@ -21,7 +24,13 @@ public sealed record FactoryOptions(
         if (Mac.Length > 0 && Interface.Length > 0)
             throw new ArgumentException("Choose either a client MAC or an interface; leave both blank for automatic detection.");
         if (Mac.Length > 0) ProofPayload.ParseMac(Mac);
-        if (Service is not ("telnet" or "serial") || Action is not ("open" or "close") ||
+        if (DeviceProfile is not ("Standard" or F1611A))
+            throw new ArgumentException("Select a valid device profile.");
+        if (IsF1611A && (Service != "ssh" || Persistence != "Temporary" || SetRegion198))
+            throw new ArgumentException("F1611A supports temporary SSH only. Select SSH and Temporary, and clear Set region 198.");
+        if (!IsF1611A && Service == "ssh")
+            throw new ArgumentException("Select the F1611A profile for SSH.");
+        if (Service is not ("telnet" or "serial" or "ssh") || Action is not ("open" or "close") ||
             Persistence is not ("Temporary" or "Permanent · restart service" or "Permanent · reboot") ||
             Profile is not ("rerand34" or "rerand22"))
             throw new ArgumentException("Select a valid service, action, persistence and proof profile.");
@@ -38,4 +47,4 @@ public sealed record FactoryOptions(
     }
 }
 
-public sealed record FactoryResult(string Message, string Username = "", string Password = "");
+public sealed record FactoryResult(string Message, string Username = "", string Password = "", string Diagnostic = "");

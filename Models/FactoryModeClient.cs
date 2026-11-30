@@ -13,8 +13,9 @@ public interface IFactoryModeClient
     Task<FactoryResult> RunAsync(FactoryOptions options, IProgress<string> log, CancellationToken token);
 }
 
-public sealed class FactoryModeClient : IFactoryModeClient
+public sealed class FactoryModeClient(ISshVerifier? sshVerifier = null) : IFactoryModeClient
 {
+    private readonly ISshVerifier sshVerifier = sshVerifier ?? new SshVerifier();
     public async Task<FactoryResult> RunAsync(FactoryOptions o, IProgress<string> log, CancellationToken token)
     {
         o.Validate();
@@ -22,8 +23,10 @@ public sealed class FactoryModeClient : IFactoryModeClient
         return await Task.Run(() => ExecuteAsync(o, log, token), token);
     }
 
-    private static async Task<FactoryResult> ExecuteAsync(FactoryOptions o, IProgress<string> log, CancellationToken token)
+    private async Task<FactoryResult> ExecuteAsync(FactoryOptions o, IProgress<string> log, CancellationToken token)
     {
+        if (o.IsF1611A)
+            log.Report("F1611A: FactoryMode controls SSH. Returned credentials alone do not prove the MAC proof passed; verifying SSH login.");
         byte[]? clientMac = o.Mac.Length > 0 ? ProofPayload.ParseMac(o.Mac) : null;
         foreach (string user in o.Users)
         foreach (string password in o.Passwords)
@@ -99,6 +102,22 @@ public sealed class FactoryModeClient : IFactoryModeClient
 
             string reply = Decrypt(key, mode.Body);
             var match = Regex.Match(reply, @"[?&]user=([^&]*)&pass=([^&]*)");
+            if (o.IsF1611A)
+            {
+                var credentials = ParseFactoryCredentials(reply);
+                log.Report($"Temporary SSH credentials received. Verifying {o.Host}:{o.TelnetPort}…");
+                try
+                {
+                    await sshVerifier.VerifyAsync(o.Host, o.TelnetPort, credentials.User, credentials.Password, log, token);
+                    return new FactoryResult("Temporary SSH login verified.", credentials.User, credentials.Password);
+                }
+                catch (Exception e) when (e is IOException or SocketException or TimeoutException or Renci.SshNet.Common.SshException)
+                {
+                    log.Report($"SSH verification failed: {e.Message}");
+                    return new FactoryResult("SSH credentials received · login unverified.", credentials.User, credentials.Password,
+                        $"SSH login could not be verified: {e.Message} Check the SSH port, the client MAC visible to the modem and the proof profile. F1611A may return credentials without enabling SSH when MAC proof fails.");
+                }
+            }
             var candidates = new List<(string User, string Password)>();
             if (o.Persistence != "Temporary") candidates.Add((o.TelnetUser, o.TelnetPassword));
             if (match.Success) candidates.Add((match.Groups[1].Value, match.Groups[2].Value));
@@ -134,6 +153,13 @@ public sealed class FactoryModeClient : IFactoryModeClient
             return new FactoryResult("Permanent Telnet login verified.", o.TelnetUser, o.TelnetPassword);
         }
         throw new InvalidOperationException("No factory account succeeded. Check credentials, MAC and proof profile.");
+    }
+
+    public static (string User, string Password) ParseFactoryCredentials(string reply)
+    {
+        var match = Regex.Match(reply, @"\AFactoryModeAuth\.gch\?user=([^&]+)&pass=([^&]+)\z");
+        if (!match.Success) throw new InvalidOperationException("Factory reply contains no valid temporary service credentials.");
+        return (match.Groups[1].Value, match.Groups[2].Value);
     }
 
     public static (int Method, int Index, byte[] Bridge) ParseHandshake(int rand, byte[] body)
